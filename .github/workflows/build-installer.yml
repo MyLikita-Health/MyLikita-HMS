@@ -1327,7 +1327,7 @@ jobs:
           $mysql = 'C:\MyLikita\runtime\mysql\bin\mysql.exe'
           $db = $envMap['DB_NAME']; $pw = $envMap['DB_PASSWORD']
           $port = if ($envMap['DB_PORT']) { $envMap['DB_PORT'] } else { '3306' }
-          $row = (& $mysql -u root "--password=$pw" "--port=$port" -N -s -e "SELECT id, source, status, module FROM appt_master WHERE external_ref='$externalRef' LIMIT 1" $db).Trim()
+          $row = (& $mysql -u root "--password=$pw" "--port=$port" -N -s -e "SELECT id, source, status, module FROM appt_master WHERE external_ref='$externalRef' LIMIT 1" $db | Out-String).Trim()
           if ($LASTEXITCODE -ne 0) { throw "MySQL query failed while checking appt_master (exit $LASTEXITCODE)." }
           if (-not $row) { throw "No appt_master row for external_ref=$externalRef - the pull did not import it." }
           $parts = $row -split "`t"
@@ -1382,7 +1382,7 @@ jobs:
           $deadline = (Get-Date).AddMinutes(2)
           $pushed = $false
           while ((Get-Date) -lt $deadline) {
-            $st = (& $mysql -u root "--password=$pw" "--port=$port" -N -s -e "SELECT status FROM mylikita_relay.relay_out_master WHERE external_ref='$externalRef' ORDER BY id DESC LIMIT 1").Trim()
+            $st = (& $mysql -u root "--password=$pw" "--port=$port" -N -s -e "SELECT status FROM mylikita_relay.relay_out_master WHERE external_ref='$externalRef' ORDER BY id DESC LIMIT 1" | Out-String).Trim()
             if ($st -eq 'confirmed') { $pushed = $true; break }
             Start-Sleep -Seconds 10
           }
@@ -1475,7 +1475,10 @@ jobs:
           # there. Poll the OUTCOME (the appt_master row), not the trigger's
           # pulled count, so a cron win is not reported as a failed pull.
           function Get-WidgetRow {
-            (& $mysql -u root "--password=$pw" "--port=$dbPort" -N -s -e "SELECT id, source, status FROM appt_master WHERE external_ref='$extRef' LIMIT 1" $db).Trim()
+            # Pipe through Out-String: a no-rows result is $null, and calling
+            # .Trim() on $null throws before the retry loop can wait for the
+            # cron/sync-now to import the booking.
+            (& $mysql -u root "--password=$pw" "--port=$dbPort" -N -s -e "SELECT id, source, status FROM appt_master WHERE external_ref='$extRef' LIMIT 1" $db | Out-String).Trim()
           }
           $deadline = (Get-Date).AddMinutes(3); $row = $null; $skipReason = $null
           while ((Get-Date) -lt $deadline) {
@@ -1517,7 +1520,7 @@ jobs:
           # the widget's poll budget (30s virtual) could exhaust first.
           $deadline = (Get-Date).AddMinutes(2); $pushed = $false
           while ((Get-Date) -lt $deadline) {
-            $st = (& $mysql -u root "--password=$pw" "--port=$dbPort" -N -s -e "SELECT status FROM mylikita_relay.relay_out_master WHERE external_ref='$extRef' ORDER BY id DESC LIMIT 1").Trim()
+            $st = (& $mysql -u root "--password=$pw" "--port=$dbPort" -N -s -e "SELECT status FROM mylikita_relay.relay_out_master WHERE external_ref='$extRef' ORDER BY id DESC LIMIT 1" | Out-String).Trim()
             if ($LASTEXITCODE -ne 0) { throw "MySQL query failed while polling relay_out_master (exit $LASTEXITCODE)." }
             if ($st -eq 'confirmed') { $pushed = $true; break }
             Start-Sleep -Seconds 10
